@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || isValidString(data[field], 0, maxLen);
+    }
+
+    function hasValidIsProtectedFlag(data) {
+      return !('isProtected' in data) || data.isProtected is bool;
+    }
+
+    function isProtectedDoc(data) {
+      return 'isProtected' in data && data.isProtected == true;
+    }
+
+    function hasValidCryptoMeta(data) {
+      return 'cryptoMeta' in data
+        && data.cryptoMeta is map
+        && 'salt' in data.cryptoMeta && isValidString(data.cryptoMeta.salt, 1, 256)
+        && 'iv' in data.cryptoMeta && isValidString(data.cryptoMeta.iv, 1, 256)
+        && 'encryptedPayload' in data.cryptoMeta && isValidString(data.cryptoMeta.encryptedPayload, 1, 1000000);
+    }
+
+    function isMaskedField(data, field, maskedValue) {
+      return !(field in data) || data[field] == null || data[field] == maskedValue;
+    }
+
+    // Per-user root profile document
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidString(request.resource.data.displayName, 1, 120)
+        && isValidString(request.resource.data.email, 3, 254);
+      allow delete: if isOwner(userId);
+
+      // Emergency Contacts
+      match /emergencyContacts/{contactId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidString(request.resource.data.name, 1, 120)
+          && isOptionalString(request.resource.data, 'relationship', 120)
+          && !('protectionPassword' in request.resource.data)
+          && hasValidIsProtectedFlag(request.resource.data)
+          && (
+            !isProtectedDoc(request.resource.data) || (
+              hasValidCryptoMeta(request.resource.data)
+              && isMaskedField(request.resource.data, 'phone', 'Protected')
+              && isMaskedField(request.resource.data, 'altPhone', '')
+              && isMaskedField(request.resource.data, 'email', '')
+              && isMaskedField(request.resource.data, 'address', '')
+              && isMaskedField(request.resource.data, 'notes', '')
+            )
+          );
+      }
+
+      // Contact Groups
+      match /contactGroups/{groupId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidString(request.resource.data.name, 1, 120)
+          && !('protectionPassword' in request.resource.data)
+          && hasValidIsProtectedFlag(request.resource.data)
+          && (
+            !isProtectedDoc(request.resource.data) || (
+              hasValidCryptoMeta(request.resource.data)
+              && isMaskedField(request.resource.data, 'description', 'Protected group')
+            )
+          );
+      }
+
+      // Contact Book entries (supports bulk batches; groupId may be empty/optional)
+      match /contacts/{contactId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidString(request.resource.data.name, 1, 120)
+          && isOptionalString(request.resource.data, 'groupId', 120)
+          && !('protectionPassword' in request.resource.data)
+          && hasValidIsProtectedFlag(request.resource.data)
+          && (
+            !isProtectedDoc(request.resource.data) || (
+              hasValidCryptoMeta(request.resource.data)
+              && isMaskedField(request.resource.data, 'phone', 'Protected')
+              && isMaskedField(request.resource.data, 'email', '')
+              && isMaskedField(request.resource.data, 'notes', '')
+            )
+          );
+      }
+
+      // Personal Notes
+      match /notes/{noteId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidString(request.resource.data.title, 1, 200)
+          && !('protectionPassword' in request.resource.data)
+          && hasValidIsProtectedFlag(request.resource.data)
+          && (
+            !isProtectedDoc(request.resource.data) || (
+              hasValidCryptoMeta(request.resource.data)
+              && isMaskedField(request.resource.data, 'description', 'Protected note')
+              && isMaskedField(request.resource.data, 'content', '')
+            )
+          );
+      }
+
+      // Photos & Videos metadata
+      match /mediaItems/{mediaId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidString(request.resource.data.title, 1, 200)
+          && request.resource.data.mediaType in ['photo', 'video']
+          && !('protectionPassword' in request.resource.data)
+          && hasValidIsProtectedFlag(request.resource.data)
+          && (
+            !isProtectedDoc(request.resource.data) || (
+              hasValidCryptoMeta(request.resource.data)
+              && isMaskedField(request.resource.data, 'url', '')
+              && isMaskedField(request.resource.data, 'notes', '')
+            )
+          );
+      }
+
+      // Activity History
+      match /activityLog/{logId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidString(request.resource.data.action, 1, 120)
+          && isValidString(request.resource.data.target, 1, 200);
+        allow update: if false;
+      }
+    }
+  }
+}
