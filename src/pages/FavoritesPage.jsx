@@ -24,9 +24,9 @@ export default function FavoritesPage() {
       .forEach((x) =>
         list.push({
           id: x.id,
-          type: 'Emergency Contacts',
+          type: 'Contacts',
           title: x.name,
-          subtitle: `${x.relationship} · ${x.phone}`,
+          subtitle: `${x.folder || 'Family'} · ${x.relationship || x.phone}`,
           route: '/emergency-contacts',
           icon: PhoneCall,
           unfavorite: () => updateEmergencyContact(x.id, { isFavorite: false }),
@@ -101,9 +101,9 @@ export default function FavoritesPage() {
 
   const filterTypes = [
     'All',
-    'Emergency Contacts',
-    'Contact Groups',
     'Contacts',
+    'Contact Groups',
+    'Contact Book',
     'Personal Notes',
     'Photos & Videos',
   ];

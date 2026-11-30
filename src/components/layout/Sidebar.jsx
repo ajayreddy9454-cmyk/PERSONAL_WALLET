@@ -18,7 +18,7 @@ import { useVault } from '../../context/VaultContext';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/emergency-contacts', label: 'Emergency Contacts', icon: PhoneCall },
+  { to: '/emergency-contacts', label: 'Contacts', icon: PhoneCall },
   { to: '/contacts', label: 'Contact Book', icon: BookUser },
   { to: '/notes', label: 'Personal Notes', icon: StickyNote },
   { to: '/media', label: 'Photos & Videos', icon: Images },

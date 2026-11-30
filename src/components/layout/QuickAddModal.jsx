@@ -12,8 +12,8 @@ import { useVault } from '../../context/VaultContext';
 
 const QUICK_OPTIONS = [
   {
-    title: 'Add Emergency Contact',
-    description: 'Save a quick-dial ICE contact with relationship & address',
+    title: 'Add Contact',
+    description: 'Save a contact into Family, Friends, Professional, or a custom folder',
     icon: PhoneCall,
     route: '/emergency-contacts?action=new',
   },

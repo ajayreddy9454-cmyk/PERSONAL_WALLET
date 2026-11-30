@@ -29,7 +29,7 @@ export default function DashboardPage() {
       accent: 'bg-[#16834A] text-white',
     },
     {
-      label: 'Emergency Contacts',
+      label: 'Contacts',
       value: stats.emergencyCount,
       icon: PhoneCall,
       to: '/emergency-contacts',

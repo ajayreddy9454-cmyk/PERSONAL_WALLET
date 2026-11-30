@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Edit3,
+  Folder,
+  FolderPlus,
   LayoutGrid,
   List,
   Lock,
@@ -20,9 +22,12 @@ import Modal from '../components/ui/Modal';
 import EmptyState from '../components/ui/EmptyState';
 import PasswordPromptModal from '../components/ui/PasswordPromptModal';
 
+const DEFAULT_FOLDERS = ['Family', 'Friends', 'Professional'];
+
 const EMPTY_FORM = {
   name: '',
   relationship: '',
+  folder: 'Family',
   phone: '',
   altPhone: '',
   email: '',
@@ -47,6 +52,11 @@ export default function EmergencyContactsPage() {
   } = useVault();
 
   const [searchParams, setSearchParams] = useSearchParams();
+  const [activeFolder, setActiveFolder] = useState('All');
+  const [customFolders, setCustomFolders] = useState([]);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
   const [modalOpen, setModalOpen] = useState(false);
@@ -57,28 +67,45 @@ export default function EmergencyContactsPage() {
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
       setEditingId(null);
-      setForm(EMPTY_FORM);
+      setForm({
+        ...EMPTY_FORM,
+        folder: activeFolder !== 'All' ? activeFolder : 'Family',
+      });
       setModalOpen(true);
       setSearchParams({}, { replace: true });
     }
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, activeFolder]);
+
+  const folders = useMemo(() => {
+    const set = new Set([...DEFAULT_FOLDERS, ...customFolders]);
+    vault.emergencyContacts.forEach((c) => {
+      if (c.folder && c.folder.trim()) set.add(c.folder.trim());
+    });
+    return Array.from(set);
+  }, [vault.emergencyContacts, customFolders]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return vault.emergencyContacts.filter((c) => {
+      const folder = c.folder || 'Family';
+      if (activeFolder !== 'All' && folder !== activeFolder) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
-        c.relationship.toLowerCase().includes(q) ||
+        (c.relationship && c.relationship.toLowerCase().includes(q)) ||
         c.phone.toLowerCase().includes(q) ||
-        (c.email && c.email.toLowerCase().includes(q))
+        (c.email && c.email.toLowerCase().includes(q)) ||
+        folder.toLowerCase().includes(q)
       );
     });
-  }, [vault.emergencyContacts, search]);
+  }, [vault.emergencyContacts, activeFolder, search]);
 
   const openNew = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      folder: activeFolder !== 'All' ? activeFolder : 'Family',
+    });
     setModalOpen(true);
   };
 
@@ -87,7 +114,8 @@ export default function EmergencyContactsPage() {
     setEditingId(contact.id);
     setForm({
       name: contact.name,
-      relationship: contact.relationship,
+      relationship: contact.relationship || '',
+      folder: contact.folder || 'Family',
       phone: payload.phone ?? contact.phone,
       altPhone: payload.altPhone ?? (contact.altPhone || ''),
       email: payload.email ?? (contact.email || ''),
@@ -111,9 +139,21 @@ export default function EmergencyContactsPage() {
     setModalOpen(false);
   };
 
+  const handleCreateFolder = (e) => {
+    e.preventDefault();
+    const clean = newFolderName.trim();
+    if (!clean) return;
+    if (!folders.includes(clean)) {
+      setCustomFolders((prev) => [...prev, clean]);
+    }
+    setActiveFolder(clean);
+    setNewFolderName('');
+    setNewFolderOpen(false);
+  };
+
   const handleDelete = (contact) => {
     requestConfirm({
-      title: 'Delete Emergency Contact?',
+      title: 'Delete Contact?',
       message: `"${contact.name}" will be permanently removed.`,
       confirmLabel: 'Delete',
       onConfirm: () => deleteRecord('emergency', contact.id),
@@ -127,19 +167,79 @@ export default function EmergencyContactsPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Emergency Contacts</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Contacts</h1>
           <p className="mt-1 text-sm" style={{ color: 'var(--mv-text-muted)' }}>
-            Quick-access ICE contacts with one-tap calling and optional password protection.
+            Organize contacts into Family, Friends, Professional, or custom folders with one-tap calling.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNewFolderOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-sm font-semibold transition hover:border-[#16834A]"
+            style={{ borderColor: 'var(--mv-border)', backgroundColor: 'var(--mv-surface)' }}
+          >
+            <FolderPlus className="h-4 w-4 text-[#16834A]" />
+            New Folder
+          </button>
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#16834A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#145C35]"
+          >
+            <Plus className="h-4 w-4" />
+            Add Contact
+          </button>
+        </div>
+      </div>
+
+      {/* Folder / File Tabs */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={openNew}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#16834A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#145C35]"
+          onClick={() => setActiveFolder('All')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+            activeFolder === 'All'
+              ? 'bg-[#16834A] text-white shadow-xs'
+              : 'border hover:border-[#16834A]'
+          }`}
+          style={
+            activeFolder === 'All'
+              ? undefined
+              : { borderColor: 'var(--mv-border)', backgroundColor: 'var(--mv-surface)' }
+          }
         >
-          <Plus className="h-4 w-4" />
-          Add Emergency Contact
+          <span>All</span>
+          <span className="opacity-75">({vault.emergencyContacts.length})</span>
         </button>
+
+        {folders.map((folder) => {
+          const count = vault.emergencyContacts.filter(
+            (c) => (c.folder || 'Family') === folder
+          ).length;
+          const active = activeFolder === folder;
+          return (
+            <button
+              key={folder}
+              type="button"
+              onClick={() => setActiveFolder(folder)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? 'bg-[#16834A] text-white shadow-xs'
+                  : 'border hover:border-[#16834A]'
+              }`}
+              style={
+                active
+                  ? undefined
+                  : { borderColor: 'var(--mv-border)', backgroundColor: 'var(--mv-surface)' }
+              }
+            >
+              <Folder className="h-3.5 w-3.5" />
+              <span>{folder}</span>
+              <span className="opacity-75">({count})</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Toolbar */}
@@ -192,22 +292,25 @@ export default function EmergencyContactsPage() {
       {filtered.length === 0 ? (
         <EmptyState
           icon={PhoneCall}
-          title="No emergency contacts found"
+          title={activeFolder === 'All' ? 'No contacts found' : `No contacts in ${activeFolder}`}
           description={
             search
               ? 'Try adjusting your search filter.'
-              : 'Add trusted doctors, family members, or roadside assistance numbers.'
+              : `Add contacts to your ${activeFolder === 'All' ? '' : `${activeFolder} `}folder.`
           }
-          actionLabel={!search ? 'Add Emergency Contact' : undefined}
+          actionLabel={!search ? 'Add Contact' : undefined}
           onAction={!search ? openNew : undefined}
         />
       ) : viewMode === 'cards' ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((rawContact) => {
             const unlocked = isUnlocked(rawContact);
-            const contact = unlocked && unlockedPayloads[rawContact.id]
-              ? { ...rawContact, ...unlockedPayloads[rawContact.id] }
-              : rawContact;
+            const contact =
+              unlocked && unlockedPayloads[rawContact.id]
+                ? { ...rawContact, ...unlockedPayloads[rawContact.id] }
+                : rawContact;
+            const folderLabel = contact.folder || 'Family';
+
             return (
               <article
                 key={contact.id}
@@ -226,15 +329,29 @@ export default function EmergencyContactsPage() {
                           <Lock className="h-3.5 w-3.5 text-amber-600" title="Password Protected" />
                         )}
                       </div>
-                      <span
-                        className="mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                        style={{
-                          backgroundColor: 'var(--mv-primary-light)',
-                          color: 'var(--mv-primary)',
-                        }}
-                      >
-                        {contact.relationship || 'Emergency'}
-                      </span>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                          style={{
+                            backgroundColor: 'var(--mv-primary-light)',
+                            color: 'var(--mv-primary)',
+                          }}
+                        >
+                          <Folder className="h-3 w-3" />
+                          {folderLabel}
+                        </span>
+                        {contact.relationship && (
+                          <span
+                            className="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
+                            style={{
+                              backgroundColor: 'var(--mv-surface-alt)',
+                              color: 'var(--mv-text-muted)',
+                            }}
+                          >
+                            {contact.relationship}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <button
@@ -265,7 +382,7 @@ export default function EmergencyContactsPage() {
                     >
                       <Lock className="mx-auto h-5 w-5 text-amber-600" />
                       <p className="mt-1.5 text-xs font-medium" style={{ color: 'var(--mv-text-muted)' }}>
-                        This emergency contact is password protected.
+                        This contact is password protected.
                       </p>
                       <button
                         type="button"
@@ -386,19 +503,26 @@ export default function EmergencyContactsPage() {
                 }}
               >
                 <th className="px-4 py-3">Name</th>
+                <th className="px-4 py-3">Folder</th>
                 <th className="px-4 py-3">Relationship</th>
                 <th className="px-4 py-3">Phone</th>
-                <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--mv-border)' }}>
-              {filtered.map((contact) => {
-                const unlocked = isUnlocked(contact);
+              {filtered.map((rawContact) => {
+                const unlocked = isUnlocked(rawContact);
+                const contact =
+                  unlocked && unlockedPayloads[rawContact.id]
+                    ? { ...rawContact, ...unlockedPayloads[rawContact.id] }
+                    : rawContact;
                 return (
                   <tr key={contact.id}>
                     <td className="px-4 py-3 font-semibold">{contact.name}</td>
-                    <td className="px-4 py-3">{contact.relationship}</td>
+                    <td className="px-4 py-3 text-xs font-semibold text-[#16834A]">
+                      {contact.folder || 'Family'}
+                    </td>
+                    <td className="px-4 py-3">{contact.relationship || '—'}</td>
                     <td className="px-4 py-3">
                       {unlocked ? (
                         <a
@@ -416,9 +540,6 @@ export default function EmergencyContactsPage() {
                           <Lock className="h-3.5 w-3.5" /> Unlock
                         </button>
                       )}
-                    </td>
-                    <td className="px-4 py-3" style={{ color: 'var(--mv-text-muted)' }}>
-                      {unlocked ? contact.email || '—' : '•••'}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
@@ -465,7 +586,7 @@ export default function EmergencyContactsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editingId ? 'Edit Emergency Contact' : 'Add Emergency Contact'}
+        title={editingId ? 'Edit Contact' : 'Add Contact'}
       >
         <form onSubmit={handleSave} className="space-y-3.5">
           <div className="grid gap-3.5 sm:grid-cols-2">
@@ -480,26 +601,42 @@ export default function EmergencyContactsPage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="mv-input"
-                placeholder="Dr. Elena Vance"
+                placeholder="John Doe"
               />
             </div>
             <div>
-              <label htmlFor="em-rel" className="mb-1 block text-xs font-semibold">
-                Relationship *
+              <label htmlFor="em-folder" className="mb-1 block text-xs font-semibold">
+                Folder / Category
               </label>
-              <input
-                id="em-rel"
-                type="text"
-                required
-                value={form.relationship}
-                onChange={(e) => setForm({ ...form, relationship: e.target.value })}
+              <select
+                id="em-folder"
+                value={form.folder}
+                onChange={(e) => setForm({ ...form, folder: e.target.value })}
                 className="mv-input"
-                placeholder="Primary Physician / Brother"
-              />
+              >
+                {folders.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
           <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="em-rel" className="mb-1 block text-xs font-semibold">
+                Relationship / Role
+              </label>
+              <input
+                id="em-rel"
+                type="text"
+                value={form.relationship}
+                onChange={(e) => setForm({ ...form, relationship: e.target.value })}
+                className="mv-input"
+                placeholder="Brother / Colleague / Friend"
+              />
+            </div>
             <div>
               <label htmlFor="em-phone" className="mb-1 block text-xs font-semibold">
                 Phone Number *
@@ -511,9 +648,12 @@ export default function EmergencyContactsPage() {
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="mv-input"
-                placeholder="+1 555-014-8821"
+                placeholder="9876543210"
               />
             </div>
+          </div>
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
             <div>
               <label htmlFor="em-alt" className="mb-1 block text-xs font-semibold">
                 Alternative Phone
@@ -524,23 +664,22 @@ export default function EmergencyContactsPage() {
                 value={form.altPhone}
                 onChange={(e) => setForm({ ...form, altPhone: e.target.value })}
                 className="mv-input"
-                placeholder="+1 555-014-8800"
+                placeholder="Optional"
               />
             </div>
-          </div>
-
-          <div>
-            <label htmlFor="em-email" className="mb-1 block text-xs font-semibold">
-              Email
-            </label>
-            <input
-              id="em-email"
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="mv-input"
-              placeholder="contact@example.com"
-            />
+            <div>
+              <label htmlFor="em-email" className="mb-1 block text-xs font-semibold">
+                Email
+              </label>
+              <input
+                id="em-email"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="mv-input"
+                placeholder="contact@example.com"
+              />
+            </div>
           </div>
 
           <div>
@@ -567,7 +706,7 @@ export default function EmergencyContactsPage() {
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
               className="mv-input"
-              placeholder="Important medical or availability details..."
+              placeholder="Optional notes..."
             />
           </div>
 
@@ -598,15 +737,17 @@ export default function EmergencyContactsPage() {
           {form.isProtected && (
             <div>
               <label htmlFor="em-pwd" className="mb-1 block text-xs font-semibold">
-                Protection Password
+                Protection Password * (min 4 characters)
               </label>
               <input
                 id="em-pwd"
                 type="password"
+                required
+                minLength={4}
                 value={form.protectionPassword}
                 onChange={(e) => setForm({ ...form, protectionPassword: e.target.value })}
                 className="mv-input"
-                placeholder="Default: vault"
+                placeholder="Enter a protection password"
               />
             </div>
           )}
@@ -625,6 +766,49 @@ export default function EmergencyContactsPage() {
               className="rounded-xl bg-[#16834A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#145C35]"
             >
               {editingId ? 'Save Changes' : 'Add Contact'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Folder Modal */}
+      <Modal
+        open={newFolderOpen}
+        onClose={() => setNewFolderOpen(false)}
+        title="Create Contact Folder"
+        subtitle="Add a custom folder like College, Office, Relatives, or Services"
+        maxWidth="max-w-sm"
+      >
+        <form onSubmit={handleCreateFolder} className="space-y-4">
+          <div>
+            <label htmlFor="new-folder-name" className="mb-1 block text-xs font-semibold">
+              Folder Name *
+            </label>
+            <input
+              id="new-folder-name"
+              type="text"
+              required
+              autoFocus
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="e.g. Relatives or Office"
+              className="mv-input"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setNewFolderOpen(false)}
+              className="rounded-xl border px-4 py-2 text-sm font-medium"
+              style={{ borderColor: 'var(--mv-border)' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-[#16834A] px-4 py-2 text-sm font-semibold text-white"
+            >
+              Create Folder
             </button>
           </div>
         </form>

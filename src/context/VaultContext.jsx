@@ -433,6 +433,7 @@ export function VaultProvider({ children }) {
         id: createId('em'),
         name: data.name.trim(),
         relationship: data.relationship.trim(),
+        folder: (data.folder || 'Family').trim(),
         phone: data.phone.trim(),
         altPhone: (data.altPhone || '').trim(),
         email: (data.email || '').trim(),
